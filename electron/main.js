@@ -239,7 +239,17 @@ function createWindow() {
     }
   })
 
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    win.show()
+    // Abrir devtools en modo empaquetado para diagnosticar problemas de carga
+    if (!process.env.VITE_DEV_SERVER_URL) {
+      win.webContents.openDevTools()
+    }
+  })
+
+  win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    console.error('Fallo al cargar:', validatedURL, errorCode, errorDescription)
+  })
 
   if (process.env.VITE_DEV_SERVER_URL) {
     win.loadURL(process.env.VITE_DEV_SERVER_URL)
