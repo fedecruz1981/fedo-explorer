@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import FileTable from './components/FileTable'
 import TransportBar from './components/TransportBar'
-import { RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw, Trash2, FolderPlus } from 'lucide-react'
 import { decodeAndPeak } from './lib/peaks'
 
 export default function App() {
@@ -43,6 +43,9 @@ export default function App() {
   const peaksCache = useRef(new Map())
   const peakToken = useRef(0)
 
+  // Conjunto de rutas que estan siendo cargadas (anti-doble listDir)
+  const loadingSet = useRef(new Set())
+
   // Al arrancar: cargar raices y seleccionar el Home por defecto
   useEffect(() => {
     window.fedo.listRoots().then((r) => {
@@ -75,15 +78,20 @@ export default function App() {
     }
   }, [])
 
-  // Carga los hijos de una carpeta en el arbol (una sola vez por nodo)
+  // Carga los hijos de una carpeta en el arbol (una sola vez por nodo).
+  // Devuelve el resultado {dirs, files} o null si ya estaba cargando/cargado.
+  // Usa loadingSet para evitar race conditions con llamadas simultaneas.
   const loadChildren = useCallback(async (path) => {
-    if (nodes[path]?.loaded) return
+    if (nodes[path]?.loaded) return nodes[path]
+    if (loadingSet.current.has(path)) return null
+    loadingSet.current.add(path)
     setNodes((prev) => ({
       ...prev,
       [path]: { ...(prev[path] || {}), loading: true, error: null }
     }))
     try {
       const res = await window.fedo.listDir(path)
+      loadingSet.current.delete(path)
       setNodes((prev) => ({
         ...prev,
         [path]: {
@@ -97,11 +105,14 @@ export default function App() {
       }))
       // Dispara el conteo de audio de cada subcarpeta en segundo plano
       res.dirs.forEach((d) => countFor(path, d.path))
+      return res
     } catch (err) {
+      loadingSet.current.delete(path)
       setNodes((prev) => ({
         ...prev,
         [path]: { ...prev[path], loading: false, error: String(err) }
       }))
+      return null
     }
   }, [nodes])
 
@@ -124,26 +135,38 @@ export default function App() {
     }))
   }, [])
 
-  // Selecciona una carpeta: la marca activa y carga sus archivos
+  // Selecciona una carpeta: la marca activa y carga sus archivos.
+  // Hace su propio listDir y actualiza tanto el arbol como la tabla.
   const select = useCallback(
-    (path) => {
+    async (path) => {
       setSelectedPath(path)
-      loadChildren(path)
+      setSelectedFile(null) // limpia la fila seleccionada anterior
       setLoadingDir(true)
       setDirError(null)
       setDirFiles([])
-      window.fedo
-        .listDir(path)
-        .then((res) => {
-          setDirFiles(res.files)
-          setLoadingDir(false)
-        })
-        .catch((err) => {
-          setDirError(String(err))
-          setLoadingDir(false)
-        })
+      try {
+        const res = await window.fedo.listDir(path)
+        // Actualiza el nodo del arbol con el mismo resultado
+        setNodes((prev) => ({
+          ...prev,
+          [path]: {
+            ...prev[path],
+            dirs: res.dirs,
+            files: res.files,
+            loaded: true,
+            loading: false,
+            error: null
+          }
+        }))
+        res.dirs.forEach((d) => countFor(path, d.path))
+        setDirFiles(res.files)
+        setLoadingDir(false)
+      } catch (err) {
+        setDirError(String(err))
+        setLoadingDir(false)
+      }
     },
-    [loadChildren]
+    []
   )
 
   // Expande / colapsa un nodo del arbol
@@ -281,7 +304,7 @@ export default function App() {
     }
   }, [confirmDelete, current, selectedFile])
 
-  // Atajos de teclado: Espacio = play/pausa, Supr = borrar seleccion
+  // Atajos de teclado: Espacio = play/pausa, Supr = borrar, Ctrl+O = abrir carpeta
   useEffect(() => {
     const onKey = (e) => {
       if (e.code === 'Space') {
@@ -296,10 +319,22 @@ export default function App() {
         e.preventDefault()
         setConfirmDelete(selectedFile)
       }
+      if (e.code === 'KeyO' && e.ctrlKey) {
+        e.preventDefault()
+        openDirectory()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, selectedFile])
+  }, [togglePlay, selectedFile, openDirectory])
+
+  // Abre el selector nativo de carpetas del SO (para discos USB, pendrives, etc.)
+  const openDirectory = useCallback(async () => {
+    const path = await window.fedo.openDirectory()
+    if (path) {
+      select(path)
+    }
+  }, [select])
 
   // Recarga la carpeta activa (boton de refresco)
   const refresh = () => {
@@ -350,6 +385,14 @@ export default function App() {
               title={selectedFile ? `borrar «${selectedFile.name}» (Supr)` : 'seleccioná un archivo para borrarlo (Supr)'}
             >
               <Trash2 size={15} />
+            </button>
+            {/* Abrir cualquier carpeta del SO (incluidos discos externos USB y pendrives) */}
+            <button
+              className="icon-btn"
+              onClick={openDirectory}
+              title="abrir carpeta (Ctrl+O)"
+            >
+              <FolderPlus size={15} />
             </button>
             <button className="icon-btn" onClick={refresh} title="recargar carpeta">
               <RefreshCw size={15} />

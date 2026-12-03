@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('fedo', {
   readAudioMeta: (filePath) => ipcRenderer.invoke('fedo:readAudioMeta', filePath),
   // Mueve un archivo a la papelera del sistema
   deleteFile: (filePath) => ipcRenderer.invoke('fedo:deleteFile', filePath),
+  // Abre el selector de carpeta nativo del SO
+  openDirectory: () => ipcRenderer.invoke('fedo:openDirectory'),
   // Construye la URL del protocolo de streaming para reproducir
   mediaUrl: (filePath) => 'fedo-media://file/' + encodeURIComponent(filePath)
 })

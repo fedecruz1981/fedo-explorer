@@ -3,7 +3,7 @@
 //  Explorador de archivos de audio con reproduccion integrada
 //  Firmado: fedo soft
 // ============================================================
-const { app, BrowserWindow, ipcMain, protocol, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, protocol, shell, dialog } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const { Readable } = require('stream')
@@ -258,6 +258,19 @@ app.whenReady().then(() => {
   ipcMain.handle('fedo:deleteFile', async (_e, filePath) => {
     await shell.trashItem(filePath)
     return { ok: true }
+  })
+
+  // Abre un selector de carpeta nativo del SO para navegar a cualquier unidad
+  // (incluidos discos externos USB y pendrives que no aparezcan en las raices)
+  ipcMain.handle('fedo:openDirectory', async () => {
+    const result = await dialog.showOpenDialog({
+      title: 'Seleccionar carpeta de audio',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+      return null
+    }
+    return result.filePaths[0]
   })
 
   createWindow()
