@@ -8,6 +8,16 @@ const path = require('path')
 const fs = require('fs')
 const { Readable } = require('stream')
 
+// Log de depuracion para modo empaquetado
+const debugLog = (msg) => {
+  try {
+    const logDir = process.env.APPDATA || require('os').tmpdir()
+    const logFile = path.join(logDir, 'fedo-explorer-debug.log')
+    const timestamp = new Date().toISOString()
+    fs.appendFileSync(logFile, `[${timestamp}] ${msg}\n`)
+  } catch (_) { /* no-op */ }
+}
+
 // Extensiones de archivos de audio reconocidas por la aplicacion
 const AUDIO_EXT = new Set([
   'mp3', 'wav', 'flac', 'ogg', 'oga', 'm4a', 'aac', 'aiff', 'aif',
@@ -223,6 +233,7 @@ async function listRoots() {
 // Crea la ventana principal de la aplicacion.
 // En desarrollo carga el servidor de Vite; en produccion el build local.
 function createWindow() {
+  debugLog('createWindow iniciado')
   const win = new BrowserWindow({
     width: 1360,
     height: 860,
@@ -239,7 +250,11 @@ function createWindow() {
     }
   })
 
+  const indexPath = path.join(__dirname, '..', 'dist', 'index.html')
+  debugLog(`intentando cargar: ${indexPath}`)
+
   win.once('ready-to-show', () => {
+    debugLog('ready-to-show')
     win.show()
     // Abrir devtools en modo empaquetado para diagnosticar problemas de carga
     if (!process.env.VITE_DEV_SERVER_URL) {
@@ -248,13 +263,20 @@ function createWindow() {
   })
 
   win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    debugLog(`FALLO DE CARGA: ${validatedURL} codigo=${errorCode} desc=${errorDescription}`)
     console.error('Fallo al cargar:', validatedURL, errorCode, errorDescription)
   })
 
   if (process.env.VITE_DEV_SERVER_URL) {
+    debugLog('cargando desde dev server: ' + process.env.VITE_DEV_SERVER_URL)
     win.loadURL(process.env.VITE_DEV_SERVER_URL)
   } else {
-    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+    debugLog('cargando archivo local')
+    win.loadFile(indexPath).then(() => {
+      debugLog('loadFile completado exitosamente')
+    }).catch((err) => {
+      debugLog(`loadFile fallo: ${err.message}`)
+    })
   }
 }
 
@@ -268,7 +290,9 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 app.whenReady().then(() => {
+  debugLog('app.whenReady iniciado')
   registerMediaProtocol()
+  debugLog('protocolo fedo-media registrado')
 
   // Canales IPC: el renderer pide datos al filesystem a traves de estos
   ipcMain.handle('fedo:listDir', (_e, dirPath) => listDir(dirPath))
@@ -298,6 +322,7 @@ app.whenReady().then(() => {
     return result.filePaths[0]
   })
 
+  debugLog('todos los canales IPC registrados')
   createWindow()
 
   // Comportamiento de macOS: recrear ventana al activar el dock
