@@ -32,11 +32,7 @@
       "output": "release"
     },
     "win": {
-      "target": "nsis",
-      "sign": null
-    },
-    "nsis": {
-      "sign": null
+      "target": "nsis"
     },
     "mac": {
       "target": "dmg"
