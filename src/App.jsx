@@ -9,8 +9,6 @@ import Sidebar from './components/Sidebar'
 import FileTable from './components/FileTable'
 import TransportBar from './components/TransportBar'
 import { RefreshCw, Trash2, FolderPlus } from 'lucide-react'
-import { decodeAndPeak } from './lib/peaks'
-import { analyzeMedia } from './lib/analysis'
 
 export default function App() {
   // Referencia al elemento <audio> oculto que reproduce los archivos
