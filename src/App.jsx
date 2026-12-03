@@ -254,6 +254,7 @@ export default function App() {
     analysisRef.current.set(path, null)
     setAnalysis(new Map(analysisRef.current))
     try {
+      const { analyzeMedia } = await import('./lib/analysis')
       const result = await analyzeMedia(path, 1400)
       analysisRef.current.set(path, result)
       if (token === analysisToken.current) {
